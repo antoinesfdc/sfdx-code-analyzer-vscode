@@ -20,6 +20,7 @@ import {InsightsHandler} from "./lib/insights-handler";
 import {A4DFixActionProvider} from "./lib/agentforce/a4d-fix-action-provider";
 import {ScanManager} from './lib/scan-manager';
 import {A4DFixAction} from './lib/agentforce/a4d-fix-action';
+import {FlowAuthorFixAction, FlowAuthorFixActionProvider} from './lib/agentforce/flow-author-fix-action';
 import {UnifiedDiffService, UnifiedDiffServiceImpl} from "./lib/unified-diff-service";
 import {Display, VSCodeDisplay} from "./lib/display";
 import {CodeAnalyzer, CodeAnalyzerImpl} from "./lib/code-analyzer";
@@ -299,6 +300,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<SFCAEx
     // Invoked by the "quick fix" buttons on A4D enabled diagnostics
     registerCodeActionsProvider({language: 'apex'}, a4dFixActionProvider,
         {providedCodeActionKinds: [vscode.CodeActionKind.QuickFix]});
+
+    // SPIKE: "Fix with Agentforce Vibes (Flow Author skill)" on flow-analyzer diagnostics. Hands the findings to the
+    // Vibes agent (Vibe Edit pattern), then rescans the Flow file when the agent writes it.
+    const flowAuthorFixAction: FlowAuthorFixAction = new FlowAuthorFixAction(logger, async (uri: vscode.Uri) => {
+        const workspace: Workspace = await Workspace.fromTargetPaths([uri.fsPath], vscodeWorkspace, fileHandler);
+        await codeAnalyzerRunAction.run(FlowAuthorFixAction.COMMAND, workspace);
+    });
+    context.subscriptions.push(flowAuthorFixAction);
+    registerCommand(FlowAuthorFixAction.COMMAND, async (uri: vscode.Uri, findings: CodeAnalyzerDiagnostic[]) => {
+        await flowAuthorFixAction.run(uri, findings);
+    });
+    registerCodeActionsProvider({pattern: '**/*.flow-meta.xml'}, new FlowAuthorFixActionProvider(diagnosticManager),
+        {providedCodeActionKinds: FlowAuthorFixActionProvider.providedCodeActionKinds});
 
 
     // =================================================================================================================
